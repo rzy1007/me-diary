@@ -1,0 +1,7 @@
+# 统一换行，避免 Windows/Linux 来回改文件的噪音
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jks binary
+*.keystore binary
+*.apk binary
