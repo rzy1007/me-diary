@@ -44,5 +44,8 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# Gradle 在本目录留下的报告（problems-report.html）
+/android/build/
+
 # Widget Preview related
 .widget_preview/

@@ -12,6 +12,8 @@ import '../pages/search_page.dart';
 import '../pages/settings_page.dart';
 import '../pages/stats_page.dart';
 import '../pages/timeline_page.dart';
+import '../pages/timetable_page.dart';
+import '../pages/timetable_sync_page.dart';
 import '../pages/trash_page.dart';
 import '../pages/weather_config_page.dart';
 import 'notice.dart';
@@ -26,6 +28,7 @@ final GoRouter appRouter = GoRouter(
       routes: [
         GoRoute(path: '/', builder: (context, state) => const HomePage()),
         GoRoute(path: '/timeline', builder: (context, state) => const TimelinePage()),
+        GoRoute(path: '/timetable', builder: (context, state) => const TimetablePage()),
       ],
     ),
     GoRoute(path: '/editor', builder: (context, state) => const EditorPage()),
@@ -58,6 +61,9 @@ final GoRouter appRouter = GoRouter(
         path: '/settings/weather', builder: (context, state) => const WeatherConfigPage()),
     GoRoute(path: '/settings/backup', builder: (context, state) => const BackupPage()),
     GoRoute(path: '/stats', builder: (context, state) => const StatsPage()),
+    GoRoute(
+        path: '/timetable/sync',
+        builder: (context, state) => const TimetableSyncPage()),
     GoRoute(path: '/search', builder: (context, state) => const SearchPage()),
   ],
 );

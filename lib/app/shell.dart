@@ -9,7 +9,11 @@ class AppShell extends StatelessWidget {
   final String location;
   final Widget child;
 
-  int get _index => location.startsWith('/timeline') ? 1 : 0;
+  int get _index {
+    if (location.startsWith('/timeline')) return 1;
+    if (location.startsWith('/timetable')) return 2;
+    return 0;
+  }
 
   void _openDrawerItem(BuildContext context, String route) {
     Navigator.of(context).pop();
@@ -64,10 +68,12 @@ class AppShell extends StatelessWidget {
       body: child,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) => context.go(i == 0 ? '/' : '/timeline'),
+        onDestinationSelected: (i) =>
+            context.go(const ['/', '/timeline', '/timetable'][i]),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.today_outlined), selectedIcon: Icon(Icons.today), label: '首页'),
           NavigationDestination(icon: Icon(Icons.view_agenda_outlined), selectedIcon: Icon(Icons.view_agenda), label: '时间线'),
+          NavigationDestination(icon: Icon(Icons.calendar_view_week_outlined), selectedIcon: Icon(Icons.calendar_view_week), label: '课表'),
         ],
       ),
     );

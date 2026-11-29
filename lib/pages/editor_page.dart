@@ -13,6 +13,9 @@ import '../util/fmt.dart';
 import '../util/ulid.dart';
 import '../widgets/rich_body.dart';
 
+/// 超过这个字数，保存后自动交给 AI 整理；不到则由用户自己勾选要不要整理
+const int kAutoAiMinWords = 100;
+
 class EditorPage extends StatefulWidget {
   const EditorPage({super.key});
 
@@ -37,10 +40,27 @@ class _EditorPageState extends State<EditorPage> {
   bool _saved = false;
   bool _busyImage = false;
 
+  /// 当前正文的字数（实时显示在右下角）
+  int _chars = 0;
+
+  /// 要不要交给 AI：null = 按字数规则（> [kAutoAiMinWords] 才整理），
+  /// true/false = 用户点顶部图标明确指定过
+  bool? _aiChoice;
+
+  /// 这次保存到底整理不整理
+  bool get _wantAi => _aiChoice ?? (_chars > kAutoAiMinWords);
+
   @override
   void initState() {
     super.initState();
+    _controller.addListener(_recount);
     _restoreDraft();
+  }
+
+  void _recount() {
+    final n = countWords(_controller.text);
+    if (n == _chars) return;
+    setState(() => _chars = n);
   }
 
   Future<void> _restoreDraft() async {
@@ -204,12 +224,16 @@ class _EditorPageState extends State<EditorPage> {
     await Repo.i.clearDraft(_draftId);
     await Repo.i.keepOnlyDraft(_draftId);
     _saved = true;
-    // 保存后自动整理（没配置 API Key 时静默跳过）
-    unawaited(AiQueue.i.enqueue(_entryId));
+    // 100 字以上默认整理；不到 100 字看顶部那个 AI 图标有没有点亮
+    final wantAi = _wantAi;
+    if (wantAi) unawaited(AiQueue.i.enqueue(_entryId));
     if (!mounted) return;
     // 先跳页再弹提示：换页会把提示条收掉，顺序反了「已保存」会立刻消失
     context.go('/');
-    Notice.show('已保存', seconds: 2);
+    Notice.show(
+      wantAi ? '已保存（$_chars 字）· 正在整理成文' : '已保存（$_chars 字）',
+      seconds: 2,
+    );
   }
 
   @override
@@ -237,11 +261,20 @@ class _EditorPageState extends State<EditorPage> {
             context.pop();
           },
         ),
+        titleSpacing: 0,
         title: TextButton.icon(
           onPressed: _pickDate,
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            minimumSize: const Size(0, 40),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
           icon: Icon(Icons.calendar_today_outlined, size: 15, color: p.muted),
           label: Text(
             '${monthDay(parseDateKey(_localDate))} ${weekdayOf(parseDateKey(_localDate))}',
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.fade,
             style: TextStyle(fontSize: 14, color: p.muted),
           ),
         ),
@@ -254,6 +287,18 @@ class _EditorPageState extends State<EditorPage> {
                 : const Icon(Icons.image_outlined, size: 22),
             color: p.text,
             tooltip: '插入图片',
+            padding: EdgeInsets.zero,
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
+          ),
+          IconButton(
+            onPressed: () => setState(() => _aiChoice = !_wantAi),
+            icon: Icon(_wantAi ? Icons.auto_awesome : Icons.auto_awesome_outlined, size: 21),
+            color: _wantAi ? p.primary : p.muted,
+            tooltip: _wantAi ? '存后交给 AI 整理（已开）' : '存后交给 AI 整理（已关）',
+            padding: EdgeInsets.zero,
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
           ),
           TextButton(
             onPressed: _save,
@@ -268,25 +313,33 @@ class _EditorPageState extends State<EditorPage> {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: Gap.l),
-                child: TextField(
-                  controller: _controller,
-                  focusNode: _focus,
-                  autofocus: true,
-                  maxLines: null,
-                  expands: true,
-                  textAlignVertical: TextAlignVertical.top,
-                  keyboardType: TextInputType.multiline,
-                  textCapitalization: TextCapitalization.sentences,
-                  onChanged: _onChanged,
-                  style: const TextStyle(fontSize: 17, height: 1.7),
-                  decoration: const InputDecoration(
-                    hintText: '写点什么，或用键盘上的语音键说话。',
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    filled: false,
-                    contentPadding: EdgeInsets.symmetric(vertical: Gap.m),
-                  ),
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: TextField(
+                        controller: _controller,
+                        focusNode: _focus,
+                        autofocus: true,
+                        maxLines: null,
+                        expands: true,
+                        textAlignVertical: TextAlignVertical.top,
+                        keyboardType: TextInputType.multiline,
+                        textCapitalization: TextCapitalization.sentences,
+                        onChanged: _onChanged,
+                        style: const TextStyle(fontSize: 17, height: 1.7),
+                        decoration: const InputDecoration(
+                          hintText: '写点什么，或用键盘上的语音键说话。',
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          filled: false,
+                          // 底部留出右下角字数条的位置，最后一行不会被盖住
+                          contentPadding: EdgeInsets.fromLTRB(0, Gap.m, 0, Gap.m + 28),
+                        ),
+                      ),
+                    ),
+                    Positioned(right: 0, bottom: 4, child: _countPill(p)),
+                  ],
                 ),
               ),
             ),
@@ -294,6 +347,19 @@ class _EditorPageState extends State<EditorPage> {
           ],
         ),
       ),
+    );
+  }
+
+  /// 右下角只显示字数（整理与否看顶部那个星星图标）
+  Widget _countPill(Palette p) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: p.line, width: 0.6),
+      ),
+      child: Text('$_chars 字', style: TextStyle(fontSize: 11.5, color: p.muted, height: 1.2)),
     );
   }
 

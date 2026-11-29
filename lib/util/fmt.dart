@@ -56,3 +56,38 @@ String clockOf(int epochMs) {
 }
 
 int nowMs() => DateTime.now().millisecondsSinceEpoch;
+
+/// 字数统计：算「字」，不算「字符」。
+///
+/// - 汉字、假名等非 ASCII 文字每个算 1 字
+/// - 连续的英文字母/数字算 1 个词（不计每个字母）
+/// - 空格、换行、标点（半角与全角）、emoji 都不计
+/// - 编辑器里的 `[图N]` 占位不计
+int countWords(String text) {
+  if (text.isEmpty) return 0;
+  final s = text.replaceAll(RegExp(r'\[图\d+\]'), ' ');
+  var n = 0;
+  var inLatin = false;
+  for (final r in s.runes) {
+    final isAsciiAlnum = (r >= 0x30 && r <= 0x39) ||
+        (r >= 0x41 && r <= 0x5A) ||
+        (r >= 0x61 && r <= 0x7A);
+    if (isAsciiAlnum) {
+      if (!inLatin) {
+        n++;
+        inLatin = true;
+      }
+      continue;
+    }
+    inLatin = false;
+    if (r < 0x80) continue; // 半角空格/换行/ASCII 标点
+    if (r == 0x200B || r == 0xFEFF) continue; // 零宽字符
+    if (r >= 0x2000 && r <= 0x206F) continue; // 通用标点（—…“”等）
+    if (r >= 0x3000 && r <= 0x303F) continue; // 中文标点（、。「」等）
+    if (r >= 0xFF00 && r <= 0xFF65) continue; // 全角标点/全角字母数字
+    if (r >= 0x1F000 && r <= 0x1FAFF) continue; // emoji
+    if (r >= 0x2600 && r <= 0x27BF) continue; // 杂项符号/丁巴特
+    n++;
+  }
+  return n;
+}

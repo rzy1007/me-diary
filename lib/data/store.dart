@@ -598,6 +598,13 @@ LIMIT 100
     bumpData();
   }
 
+  /// 彻底删除一条日程（用于清理过期同步日程，不进回收站）
+  Future<void> hardDeleteSchedule(String id) async {
+    final d = await _db;
+    await d.delete('schedule', where: 'id = ?', whereArgs: [id]);
+    bumpData();
+  }
+
   /// 「撤销删除」用：把软删的日程放回来。
   Future<void> restoreSchedule(String id) async {
     final d = await _db;

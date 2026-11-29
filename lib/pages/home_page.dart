@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../app/theme.dart';
 import '../data/ai.dart';
 import '../data/store.dart';
+import '../data/timetable.dart';
 import '../data/weather.dart';
 import '../util/fmt.dart';
 import '../widgets/common.dart';
@@ -25,6 +26,7 @@ class _HomePageState extends State<HomePage> {
   List<Schedule> _pending = const [];
   List<Schedule> _dateless = const [];
   List<Schedule> _done = const [];
+  List<AgendaDay> _agenda = const [];
   bool _showLater = false;
 
   @override
@@ -45,12 +47,20 @@ class _HomePageState extends State<HomePage> {
   Future<void> _reload() async {
     final t = todayKey();
     final r = Repo.i;
+    // 先清掉过期的同步课表/考试日程（自建日程不动）
+    try {
+      await TimetableStore.i.purgeExpiredDerived(DateTime.now());
+    } catch (_) {}
     final today = await r.schedulesOn(t);
     final upcoming = await r.upcoming(3);
     final later = await r.beyond(3);
     final pending = await r.pending();
     final dateless = await r.dateless();
     final done = await r.doneToday(t);
+    List<AgendaDay> agenda = const [];
+    try {
+      agenda = await TimetableStore.i.buildAgenda(days: 7);
+    } catch (_) {}
     if (!mounted) return;
     setState(() {
       _today = today;
@@ -59,6 +69,7 @@ class _HomePageState extends State<HomePage> {
       _pending = pending;
       _dateless = dateless;
       _done = done;
+      _agenda = agenda;
       _loading = false;
     });
   }
@@ -145,6 +156,7 @@ class _HomePageState extends State<HomePage> {
                             n <= 0 ? const SizedBox.shrink() : _noticeBanner(p, n),
                       ),
                       _buildToday(p),
+                      _buildTimetableAgenda(p),
                       _buildUpcoming(p),
                       _buildLater(p),
                       _buildPending(p),
@@ -235,6 +247,87 @@ class _HomePageState extends State<HomePage> {
                 )),
         ],
       ],
+    );
+  }
+
+  /// 课表与考试（来自教务系统同步）→ 直接展示在首页，按天分组。
+  Widget _buildTimetableAgenda(Palette p) {
+    if (_agenda.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader(
+          title: '课表 · 考试',
+          count: _agenda.fold<int>(0, (n, d) => n + d.entries.length),
+          actionLabel: '课表',
+          onAction: () => context.go('/timetable'),
+        ),
+        for (final day in _agenda)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Gap.l, 6, Gap.l, 2),
+                child: Text(
+                  [
+                    if (day.week > 0) '第${day.week}周',
+                    relativeDay(dateKey(day.date)),
+                    weekdayOf(day.date),
+                  ].join(' · '),
+                  style: TextStyle(fontSize: 12, color: p.muted),
+                ),
+              ),
+              for (final e in day.entries) _agendaRow(e, p),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _agendaRow(AgendaEntry e, Palette p) {
+    final color = switch (e.kind) {
+      'course' => p.primary,
+      'exam' => p.danger,
+      _ => p.pending,
+    };
+    final time = e.startMin != null ? minutesToHm(e.startMin) : '—';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Gap.l, 5, Gap.m, 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          SizedBox(
+            width: 46,
+            child: Text(time,
+                style: TextStyle(
+                    fontSize: 13,
+                    color: time == '—' ? p.muted : p.text,
+                    fontWeight: FontWeight.w500)),
+          ),
+          Container(
+            width: 7,
+            height: 7,
+            margin: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(e.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 15, color: p.text)),
+                if (e.sub.isNotEmpty)
+                  Text(e.sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: p.muted)),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
